@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turkish Video Transcription Tool</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            padding-top: 2rem;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .card {
+            border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            border: none;
+            overflow: hidden;
+        }
+        .card-header {
+            background-color: #4a6cf7;
+            color: white;
+            font-weight: 600;
+            padding: 1.2rem;
+        }
+        .upload-area {
+            border: 2px dashed #d1d5db;
+            border-radius: 10px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background-color: #f8fafc;
+        }
+        .upload-area:hover {
+            border-color: #4a6cf7;
+            background-color: #f0f4ff;
+        }
+        .upload-icon {
+            font-size: 3rem;
+            color: #4a6cf7;
+            margin-bottom: 1rem;
+        }
+        .btn-primary {
+            background-color: #4a6cf7;
+            border-color: #4a6cf7;
+            padding: 0.6rem 1.5rem;
+            font-weight: 500;
+            border-radius: 8px;
+        }
+        .btn-primary:hover {
+            background-color: #3a5ce5;
+            border-color: #3a5ce5;
+        }
+        .progress {
+            height: 10px;
+            border-radius: 5px;
+            margin: 1.5rem 0;
+        }
+        .progress-bar {
+            background-color: #4a6cf7;
+        }
+        .result-area {
+            background-color: #f8fafc;
+            border-radius: 10px;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+            border: 1px solid #e2e8f0;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            outline: none;
+        }
+        .result-area:focus {
+            border-color: #4a6cf7;
+            box-shadow: 0 0 0 3px rgba(74, 108, 247, 0.2);
+        }
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background-color: #e2e8f0;
+            border: none;
+            border-radius: 5px;
+            z-index: 10;
+        }
+        .copy-btn .btn {
+            background-color: #e2e8f0;
+            border: none;
+            border-radius: 5px;
+            padding: 5px 10px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .copy-btn .btn:hover {
+            background-color: #cbd5e1;
+        }
+        .hidden {
+            display: none;
+        }
+        #file-name {
+            margin-top: 10px;
+            font-weight: 500;
+        }
+        .alert {
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 0.35em 0.65em;
+            font-size: 0.75em;
+            font-weight: 700;
+            line-height: 1;
+            text-align: center;
+            white-space: nowrap;
+            vertical-align: baseline;
+            border-radius: 0.25rem;
+            background-color: #4a6cf7;
+            color: white;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="mb-0"><i class="fas fa-microphone-alt me-2"></i>Turkish Video Transcription Tool</h3>
+            </div>
+            <div class="card-body">
+                <div id="alert-area"></div>
+                
+                <div class="upload-area" id="upload-area">
+                    <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                    <h4>Drag & Drop your video file here</h4>
+                    <p class="text-muted">or click to browse files</p>
+                    <input type="file" id="file-input" class="hidden" accept=".mp4,.avi,.mov,.mkv,.wmv">
+                    <div id="file-name" class="hidden"></div>
+                </div>
+                
+                <div class="text-center mt-4">
+                    <button id="extract-btn" class="btn btn-primary btn-lg" disabled>
+                        <i class="fas fa-cogs me-2"></i>Extract Transcription
+                    </button>
+                </div>
+                
+                <div id="progress-container" class="hidden mt-4">
+                    <h5 id="progress-status">Processing... <span id="status-badge" class="status-badge">Initializing</span></h5>
+                    <div class="progress">
+                        <div id="progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%"></div>
+                    </div>
+                </div>
+                
+                <div id="result-container" class="hidden">
+                    <h4 class="mt-4 mb-3">Transcription Result:</h4>
+                    <div class="position-relative">
+                        <div class="btn-group copy-btn">
+                            <button id="copy-btn" class="btn btn-sm">
+                                <i class="fas fa-copy me-1"></i>Copy
+                            </button>
+                            <button id="save-btn" class="btn btn-sm">
+                                <i class="fas fa-save me-1"></i>Save
+                            </button>
+                        </div>
+                        <div id="result-text" class="result-area" contenteditable="true" spellcheck="true"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-body">
+                <h5><i class="fas fa-info-circle me-2"></i>About This Tool</h5>
+                <p>This tool uses the open-source Vosk speech recognition toolkit with a Turkish language model to transcribe audio from video files. The transcription is performed on the server.</p>
+                <p class="mb-0"><strong>Supported file formats:</strong> MP4, AVI, MOV, MKV, WMV</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const uploadArea = document.getElementById('upload-area');
+            const fileInput = document.getElementById('file-input');
+            const fileName = document.getElementById('file-name');
+            const extractBtn = document.getElementById('extract-btn');
+            const progressContainer = document.getElementById('progress-container');
+            const progressBar = document.getElementById('progress-bar');
+            const progressStatus = document.getElementById('progress-status');
+            const statusBadge = document.getElementById('status-badge');
+            const resultContainer = document.getElementById('result-container');
+            const resultText = document.getElementById('result-text');
+            const copyBtn = document.getElementById('copy-btn');
+            const alertArea = document.getElementById('alert-area');
+            
+            let selectedFile = null;
+            let currentTaskId = null;
+            
+            // Initialize Socket.IO
+            const socket = io();
+            
+            // Socket.IO event handlers
+            socket.on('connect', () => {
+                console.log('Connected to server');
+            });
+            
+            socket.on('status_update', (data) => {
+                if (data.task_id === currentTaskId) {
+                    updateProgress(data.progress, data.status);
+                    
+                    if (data.error) {
+                        showAlert(data.error, 'danger');
+                        extractBtn.disabled = false;
+                    }
+                }
+            });
+            
+            socket.on('transcription_complete', (data) => {
+                if (data.task_id === currentTaskId) {
+                    // Show result
+                    resultText.textContent = data.transcription;
+                    resultContainer.classList.remove('hidden');
+                    extractBtn.disabled = false;
+                    
+                    // Update progress to complete
+                    updateProgress(100, 'Complete!');
+                }
+            });
+            
+            // Handle drag and drop events
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.style.borderColor = '#4a6cf7';
+                uploadArea.style.backgroundColor = '#f0f4ff';
+            });
+            
+            uploadArea.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                uploadArea.style.borderColor = '#d1d5db';
+                uploadArea.style.backgroundColor = '#f8fafc';
+            });
+            
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.style.borderColor = '#d1d5db';
+                uploadArea.style.backgroundColor = '#f8fafc';
+                
+                if (e.dataTransfer.files.length) {
+                    handleFileSelection(e.dataTransfer.files[0]);
+                }
+            });
+            
+            // Handle click to upload
+            uploadArea.addEventListener('click', () => {
+                fileInput.click();
+            });
+            
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length) {
+                    handleFileSelection(e.target.files[0]);
+                }
+            });
+            
+            function handleFileSelection(file) {
+                const validTypes = ['.mp4', '.avi', '.mov', '.mkv', '.wmv'];
+                const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
+                
+                if (!validTypes.includes(fileExtension)) {
+                    showAlert('Please select a valid video file (MP4, AVI, MOV, MKV, WMV).', 'danger');
+                    return;
+                }
+                
+                selectedFile = file;
+                fileName.textContent = file.name;
+                fileName.classList.remove('hidden');
+                extractBtn.disabled = false;
+                
+                // Hide previous results if any
+                resultContainer.classList.add('hidden');
+                progressContainer.classList.add('hidden');
+            }
+            
+            extractBtn.addEventListener('click', () => {
+                if (!selectedFile) return;
+                
+                // Show progress
+                progressContainer.classList.remove('hidden');
+                updateProgress(0, 'Initializing...');
+                resultContainer.classList.add('hidden');
+                extractBtn.disabled = true;
+                
+                // Create form data
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+                
+                // Send file to server
+                fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        return response.json().then(data => {
+                            throw new Error(data.error || 'An error occurred during processing');
+                        });
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    // Store task ID
+                    currentTaskId = data.task_id;
+                    console.log('Task started with ID:', currentTaskId);
+                })
+                .catch(error => {
+                    showAlert(error.message, 'danger');
+                    extractBtn.disabled = false;
+                    progressContainer.classList.add('hidden');
+                });
+            });
+            
+            function updateProgress(progress, status) {
+                progressBar.style.width = `${progress}%`;
+                statusBadge.textContent = status;
+            }
+            
+            copyBtn.addEventListener('click', () => {
+                const textToCopy = resultText.textContent;
+                navigator.clipboard.writeText(textToCopy).then(() => {
+                    copyBtn.innerHTML = '<i class="fas fa-check me-1"></i>Copied!';
+                    setTimeout(() => {
+                        copyBtn.innerHTML = '<i class="fas fa-copy me-1"></i>Copy';
+                    }, 2000);
+                });
+            });
+            
+            // Add save button functionality
+            const saveBtn = document.getElementById('save-btn');
+            saveBtn.addEventListener('click', () => {
+                // Get the edited text
+                const editedText = resultText.textContent;
+                
+                // Create a blob with the edited text
+                const blob = new Blob([editedText], { type: 'text/plain' });
+                
+                // Create a download link
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'transcription.txt';
+                
+                // Trigger download
+                document.body.appendChild(a);
+                a.click();
+                
+                // Clean up
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                // Show feedback
+                saveBtn.innerHTML = '<i class="fas fa-check me-1"></i>Saved!';
+                setTimeout(() => {
+                    saveBtn.innerHTML = '<i class="fas fa-save me-1"></i>Save';
+                }, 2000);
+            });
+            
+            function showAlert(message, type) {
+                alertArea.innerHTML = `
+                    <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                        ${message}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                `;
+                
+                // Auto-dismiss after 5 seconds
+                setTimeout(() => {
+                    const alert = document.querySelector('.alert');
+                    if (alert) {
+                        alert.classList.remove('show');
+                        setTimeout(() => {
+                            alertArea.innerHTML = '';
+                        }, 300);
+                    }
+                }, 5000);
+            }
+        });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html> 
