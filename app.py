@@ -10,6 +10,7 @@ from werkzeug.utils import secure_filename
 import moviepy.editor as mp
 from vosk import Model, KaldiRecognizer, SetLogLevel
 import wave
+import whisper
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'vosk-transcription-secret'
@@ -152,7 +153,32 @@ def transcribe_audio(audio_path, total_duration, task_id):
         })
         raise
 
-def process_video(video_path, task_id):
+def transcribe_audio_whisper(audio_path, task_id):
+    try:
+        socketio.emit('status_update', {
+            'task_id': task_id,
+            'status': 'Transcribing audio with Whisper...',
+            'progress': 40
+        })
+        model = whisper.load_model("large")  # İsterseniz "base", "small" da kullanabilirsiniz
+        result = model.transcribe(audio_path, language="tr")
+        transcription = result["text"]
+        socketio.emit('status_update', {
+            'task_id': task_id,
+            'status': 'Transcription complete!',
+            'progress': 100
+        })
+        return transcription
+    except Exception as e:
+        socketio.emit('status_update', {
+            'task_id': task_id,
+            'status': f'Error during transcription: {str(e)}',
+            'progress': 0,
+            'error': str(e)
+        })
+        raise
+
+def process_video(video_path, task_id, engine):
     """Process video file in a separate thread"""
     try:
         # Create temporary WAV file
@@ -164,7 +190,10 @@ def process_video(video_path, task_id):
             duration = extract_audio(video_path, audio_path, task_id)
             
             # Transcribe audio
-            transcription = transcribe_audio(audio_path, duration, task_id)
+            if engine == 'whisper':
+                transcription = transcribe_audio_whisper(audio_path, task_id)
+            else:
+                transcription = transcribe_audio(audio_path, duration, task_id)
             
             # Update task result
             if transcription:
@@ -209,6 +238,7 @@ def upload_file():
     if file.filename == '':
         return jsonify({"error": "No selected file"}), 400
     
+    engine = request.form.get('engine', 'vosk')
     if file and allowed_file(file.filename):
         # Generate unique task ID
         task_id = str(uuid.uuid4())
@@ -229,7 +259,7 @@ def upload_file():
         }
         
         # Start processing in a separate thread
-        thread = threading.Thread(target=process_video, args=(video_path, task_id))
+        thread = threading.Thread(target=process_video, args=(video_path, task_id, engine))
         thread.daemon = True
         thread.start()
         

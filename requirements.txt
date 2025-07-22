@@ -7,3 +7,5 @@ python-engineio==4.5.1
 python-socketio==5.8.0
 tqdm==4.66.1
 requests==2.31.0 
+openai-whisper
+torch 

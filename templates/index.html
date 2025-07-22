@@ -148,6 +148,14 @@
                     <div id="file-name" class="hidden"></div>
                 </div>
                 
+                <div class="mb-3">
+                    <label for="engine-select" class="form-label"><strong>Transcription Engine:</strong></label>
+                    <select id="engine-select" class="form-select">
+                        <option value="vosk" selected>Vosk (Hızlı, Düşük Donanım)</option>
+                        <option value="whisper">Whisper (Yüksek Kalite, Daha Yavaş)</option>
+                    </select>
+                </div>
+                
                 <div class="text-center mt-4">
                     <button id="extract-btn" class="btn btn-primary btn-lg" disabled>
                         <i class="fas fa-cogs me-2"></i>Extract Transcription
@@ -301,6 +309,7 @@
                 // Create form data
                 const formData = new FormData();
                 formData.append('file', selectedFile);
+                formData.append('engine', document.getElementById('engine-select').value);
                 
                 // Send file to server
                 fetch('/upload', {
